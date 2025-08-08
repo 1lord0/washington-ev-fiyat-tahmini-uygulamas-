@@ -1,121 +1,134 @@
-import os
-import pandas as pd
-import numpy as np
-from sklearn.linear_model import ElasticNet
-from sklearn.model_selection import train_test_split
-from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
-import joblib
-
-# Veriyi oku
-url="model_deploy/yenidata1.csv"
-df = pd.read_csv(url)
-
-# Sadece belirli şehirleri seç (örneğin: Shoreline, Seattle, Renton, Woodinville)
-allowed_cities = ['Shoreline', 'Seattle', 'Renton', 'Woodinville','Federal Way','Kirkland','Issaquah','Redmond'    ]
-df = df[df["city"].isin(allowed_cities)]
-
-# Her şehir için en iyi parametreler (önceden belirlenmiş)
-best_params_city = {
-    'Shoreline': {'alpha': 0.7742636826811278, 'l1_ratio': 0.8888888888888888},
-    'Seattle': {'alpha': 0.0001, 'l1_ratio': 1.0},
-    'Renton': {'alpha': 0.7742636826811278, 'l1_ratio': 0.1111111111111111},
-    'Woodinville':{'alpha': 10.0, 'l1_ratio': 0.0},
-     'Federal Way': {'alpha': 0.05994842503189409, 'l1_ratio': 0.3333333333333333},
-     'Kirkland': {'alpha': 0.0001, 'l1_ratio': 1.0},
-    'Issaquah': {'alpha': 0.0001, 'l1_ratio': 1.0},
-    'Redmond': {'alpha': 0.0001, 'l1_ratio': 1.0}
-}
-
-# Model dosyalarının kaydedileceği klasörü oluştur (eğer yoksa)
-model_dir = "model_deploy"
-if not os.path.exists(model_dir):
-    os.makedirs(model_dir)
-
-# Her şehir için modeli eğit ve kaydet
-for city in allowed_cities:
-    df_city = df[df["city"] == city]
-    
-    # Özellikler ve hedef değişken belirle
-    X = df_city.drop(columns=['price', 'city'])
-    y = df_city["price"]
-    
-    # Eğitim ve test verisini ayır (örneğin %80 eğitim, %20 test)
-    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
-    
-    # Şehir için en iyi parametreleri al
-    best_params = best_params_city[city]
-    
-    # Elastic Net modeli oluştur ve eğit
-    model = ElasticNet(alpha=best_params['alpha'], l1_ratio=best_params['l1_ratio'])
-    model.fit(X_train, y_train)
-    
-    # Model performansını değerlendir
-    y_pred = model.predict(X_test)
-    mae = mean_absolute_error(y_test, y_pred)
-    mse = mean_squared_error(y_test, y_pred)
-    r2 = r2_score(y_test, y_pred)
-    print(f"{city}: MAE: {mae:.2f}, MSE: {mse:.2f}, R2: {r2:.2f}")
-    
-    # Modeli kaydet
-    model_path = os.path.join(model_dir, f"{city.lower()}_model.pkl")
-    joblib.dump(model, model_path)
-    print(f"{city} modeli kaydedildi: {model_path}")
-
-
 import streamlit as st
 import joblib
 import numpy as np
 import os
 
-# Model dosya yollarını tanımlıyoruz.
-# Bu modelleri daha önceden Elastic Net ile eğitip joblib.dump ile kaydetmiş olmanız gerekiyor.
 model_paths = {
     "Shoreline": "model_deploy/shoreline_model.pkl",
     "Seattle": "model_deploy/seattle_model.pkl",
     "Renton": "model_deploy/renton_model.pkl",
     "Woodinville": "model_deploy/woodinville_model.pkl",
     "Federal Way": "model_deploy/federal_way_model.pkl",
-    "Kirkland":"model_deploy/kirkland_model.pkl",
-    "Issaquah":'model_deploy/issaquah_model.pkl',
-    "Redmond":'model_deploy/redmond_model.pkl'
+    "Kirkland": "model_deploy/kirkland_model.pkl",
+    "Issaquah": 'model_deploy/issaquah_model.pkl',
+    "Redmond": 'model_deploy/redmond_model.pkl'
 }
 
-st.title("🏠 Ev Fiyat Tahmin Uygulaması")
-sehir = st.sidebar.selectbox("Şehir Seçiniz", list(model_paths.keys()))
+# Dil seçimi
+language = st.sidebar.selectbox("Dil / Language", ["Türkçe", "English"])
 
-st.write("Elastic Net modeli kullanarak ev fiyatlarını tahmin edin.")
+# Metinler - Türkçe ve İngilizce olarak tanımlandı
+texts = {
+    "title": {
+        "Türkçe": "🏠 Ev Fiyat Tahmin Uygulaması",
+        "English": "🏠 House Price Prediction App"
+    },
+    "select_city": {
+        "Türkçe": "Şehir Seçiniz",
+        "English": "Select City"
+    },
+    "description": {
+        "Türkçe": "Elastic Net modeli kullanarak ev fiyatlarını tahmin edin.",
+        "English": "Predict house prices using Elastic Net model."
+    },
+    "input_header": {
+        "Türkçe": "Ev Özelliklerini Girin",
+        "English": "Enter House Features"
+    },
+    "bedrooms": {
+        "Türkçe": "Yatak Odası Sayısı",
+        "English": "Number of Bedrooms"
+    },
+    "bathrooms": {
+        "Türkçe": "Banyo Sayısı",
+        "English": "Number of Bathrooms"
+    },
+    "sqft_living": {
+        "Türkçe": "Yaşam Alanı (sqft)",
+        "English": "Living Area (sqft)"
+    },
+    "sqft_lot": {
+        "Türkçe": "Arsa Alanı (sqft)",
+        "English": "Lot Area (sqft)"
+    },
+    "floors": {
+        "Türkçe": "Kat Sayısı",
+        "English": "Number of Floors"
+    },
+    "waterfront": {
+        "Türkçe": "Su Kenarı mı?",
+        "English": "Waterfront?"
+    },
+    "yes": {
+        "Türkçe": "Evet",
+        "English": "Yes"
+    },
+    "no": {
+        "Türkçe": "Hayır",
+        "English": "No"
+    },
+    "view": {
+        "Türkçe": "Manzara Puanı",
+        "English": "View Score"
+    },
+    "condition": {
+        "Türkçe": "Ev Durumu (1-5)",
+        "English": "House Condition (1-5)"
+    },
+    "sqft_above": {
+        "Türkçe": "Üst Kat Alanı (sqft)",
+        "English": "Above Ground Area (sqft)"
+    },
+    "sqft_basement": {
+        "Türkçe": "Bodrum Alanı (sqft)",
+        "English": "Basement Area (sqft)"
+    },
+    "renovated": {
+        "Türkçe": "Ev Yenilendi mi?",
+        "English": "Renovated?"
+    },
+    "predict_button": {
+        "Türkçe": "Tahmin Yap",
+        "English": "Predict"
+    },
+    "model_not_found": {
+        "Türkçe": "{} modeli bulunamadı. Lütfen model dosyasını kontrol edin.",
+        "English": "{} model not found. Please check the model files."
+    },
+    "prediction_result": {
+        "Türkçe": "{} için tahmini ev fiyatı: {:.2f} dolar",
+        "English": "Predicted house price for {}: ${:.2f}"
+    }
+}
 
-# Kullanıcı girdilerini alıyoruz.
-st.sidebar.header("Ev Özelliklerini Girin")
-bedrooms = st.sidebar.number_input("Yatak Odası Sayısı", min_value=0, max_value=10, value=3, step=1)
-bathrooms = st.sidebar.number_input("Banyo Sayısı", min_value=0.0, max_value=10.0, value=2.0, step=0.5)
-sqft_living = st.sidebar.number_input("Yaşam Alanı (sqft)", min_value=100, max_value=10000, value=2000)
-sqft_lot = st.sidebar.number_input("Arsa Alanı (sqft)", min_value=500, max_value=50000, value=5000)
-floors = st.sidebar.number_input("Kat Sayısı", min_value=1, max_value=5, value=1)
-waterfront = st.sidebar.selectbox("Su Kenarı mı?", options=["Hayır", "Evet"])
-# Binary dönüşüm: "Evet" için 1, "Hayır" için 0
-waterfront = 1 if waterfront == "Evet" else 0
+st.title(texts["title"][language])
+sehir = st.sidebar.selectbox(texts["select_city"][language], list(model_paths.keys()))
 
-view = st.sidebar.number_input("Manzara Puanı", min_value=0, max_value=5, value=0, step=1)
-condition = st.sidebar.number_input("Ev Durumu (1-5)", min_value=1, max_value=5, value=3, step=1)
-sqft_above = st.sidebar.number_input("Üst Kat Alanı (sqft)", min_value=100, max_value=10000, value=1500)
-sqft_basement = st.sidebar.number_input("Bodrum Alanı (sqft)", min_value=0, max_value=5000, value=500)
-ev_yenilendi_mi = st.sidebar.selectbox("Ev Yenilendi mi?", options=["Hayır", "Evet"])
-# Binary dönüşüm: "Evet" için 1, "Hayır" için 0
-ev_yenilendi_mi = 1 if ev_yenilendi_mi == "Evet" else 0
-ev_yili = st.sidebar.number_input("Ev Yapım Yılı", min_value=1800, max_value=2025, value=2000, step=1)
+st.write(texts["description"][language])
 
-# "Tahmin Yap" butonuna basıldığında tahmin işlemi başlıyor.
-if st.sidebar.button("Tahmin Yap"):
+st.sidebar.header(texts["input_header"][language])
+bedrooms = st.sidebar.number_input(texts["bedrooms"][language], min_value=0, max_value=10, value=3, step=1)
+bathrooms = st.sidebar.number_input(texts["bathrooms"][language], min_value=0.0, max_value=10.0, value=2.0, step=0.5)
+sqft_living = st.sidebar.number_input(texts["sqft_living"][language], min_value=100, max_value=10000, value=2000)
+sqft_lot = st.sidebar.number_input(texts["sqft_lot"][language], min_value=500, max_value=50000, value=5000)
+floors = st.sidebar.number_input(texts["floors"][language], min_value=1, max_value=5, value=1)
+waterfront = st.sidebar.selectbox(texts["waterfront"][language], options=[texts["no"][language], texts["yes"][language]])
+waterfront = 1 if waterfront == texts["yes"][language] else 0
+
+view = st.sidebar.number_input(texts["view"][language], min_value=0, max_value=5, value=0, step=1)
+condition = st.sidebar.number_input(texts["condition"][language], min_value=1, max_value=5, value=3, step=1)
+sqft_above = st.sidebar.number_input(texts["sqft_above"][language], min_value=100, max_value=10000, value=1500)
+sqft_basement = st.sidebar.number_input(texts["sqft_basement"][language], min_value=0, max_value=5000, value=500)
+ev_yenilendi_mi = st.sidebar.selectbox(texts["renovated"][language], options=[texts["no"][language], texts["yes"][language]])
+ev_yenilendi_mi = 1 if ev_yenilendi_mi == texts["yes"][language] else 0
+ev_yili = st.sidebar.number_input("Ev Yapım Yılı" if language == "Türkçe" else "Year Built", min_value=1800, max_value=2025, value=2000, step=1)
+
+if st.sidebar.button(texts["predict_button"][language]):
     model_path = model_paths[sehir]
     if os.path.exists(model_path):
-        # Modeli yükle
         model = joblib.load(model_path)
-        # Girdi verilerini modele uygun formata getiriyoruz.
-        input_data = np.array([[bedrooms, bathrooms,sqft_living,sqft_lot,floors ,waterfront,view,condition,sqft_above,sqft_basement,ev_yenilendi_mi,ev_yili]])
-
-        # Tahmin yap
+        input_data = np.array([[bedrooms, bathrooms, sqft_living, sqft_lot, floors, waterfront, view, condition, sqft_above, sqft_basement, ev_yenilendi_mi, ev_yili]])
         tahmin = model.predict(input_data)
-        st.success(f"{sehir} için tahmini ev fiyatı: {tahmin[0]:.2f} dolar")
+        st.success(texts["prediction_result"][language].format(sehir, tahmin[0]))
     else:
-        st.error(f"{sehir} modeli bulunamadı. Lütfen model dosyasını kontrol edin.")
+        st.error(texts["model_not_found"][language].format(sehir))
